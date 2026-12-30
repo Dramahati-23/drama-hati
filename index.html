@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Drama Hati AI Studio</title>
+<meta name="claude:search" content="Studio pribadi untuk menyiapkan video AI dari foto: unggah foto, tulis prompt, pilih durasi, rasio, dan kualitas. Tampilan hitam, maroon, dan emas untuk ponsel. Berjalan dalam mode demo sampai dihubungkan ke server video.">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#000;--panel:#190509;--maroon:#6e0f24;--gold:#d9b25f;--text:#f6ead2;--muted:#bda98a;--line:#4a1a25;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 Figtree,system-ui,sans-serif}
+header{text-align:center;padding:28px 16px 22px;background:linear-gradient(var(--maroon),#000)}
+h1{margin:0;font:700 clamp(2rem,9vw,3rem)/1.05 "Cormorant Garamond",Georgia,serif;color:var(--gold)}
+header p{margin:8px 0 0;color:var(--text)}
+main{max-width:920px;margin:auto;padding:0 16px 32px;display:grid;gap:24px}
+@media(min-width:760px){main{grid-template-columns:1fr 1fr;align-items:start}}
+h2,legend{font:700 1.35rem "Cormorant Garamond",Georgia,serif;color:var(--gold);margin:0 0 8px;padding:0}
+fieldset{border:0;margin:0 0 20px;padding:0;min-width:0}
+.block{margin-bottom:20px}
+.drop{display:grid;place-items:center;min-height:170px;border:1px dashed var(--gold);border-radius:14px;background:var(--panel);overflow:hidden;cursor:pointer;text-align:center;padding:8px}
+.drop img{max-width:100%;max-height:320px;border-radius:8px}
+input[type=file],.opts input{position:absolute;opacity:0;width:1px;height:1px}
+.drop:focus-within,.opts input:focus-visible+span,button:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+textarea{width:100%;min-height:110px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;resize:vertical}
+.opts{display:flex;gap:8px}
+.opts label{flex:1}
+.opts span{display:block;text-align:center;padding:11px 4px;border:1px solid var(--line);border-radius:10px;background:var(--panel);cursor:pointer}
+.opts input:checked+span{background:var(--maroon);border-color:var(--gold);color:#fff;font-weight:600}
+button,.dl{display:block;width:100%;padding:15px;border-radius:12px;border:0;background:var(--gold);color:#1a0508;font:600 1.05rem Figtree,system-ui,sans-serif;text-align:center;text-decoration:none;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+[hidden]{display:none!important}
+.screen{width:100%;aspect-ratio:9/16;max-height:70vh;margin:0 auto 12px;border:2px solid var(--gold);border-radius:14px;background:var(--panel);display:grid;place-items:center;overflow:hidden;position:relative;color:var(--muted);text-align:center}
+.screen[data-r="16:9"]{aspect-ratio:16/9}
+.screen[data-r="9:16"]{width:min(100%,39vh)}
+.screen video,.screen img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.screen p{padding:16px;margin:0}
+.badge{position:absolute;left:8px;right:8px;bottom:8px;background:#000c;color:var(--text);padding:8px;border-radius:8px;font-size:.9rem}
+#status{min-height:1.5em;margin:10px 0 0;color:var(--gold)}
+</style>
+</head>
+<body>
+<header>
+<h1>Drama Hati AI Studio</h1>
+<p>Hidupkan foto menjadi adegan drama.</p>
+</header>
+<main>
+<section>
+<div class="block">
+<h2>Foto</h2>
+<label class="drop">
+<input id="photo" type="file" accept="image/*">
+<span id="hint">Ketuk untuk memilih foto dari HP</span>
+<img id="thumb" alt="Foto yang dipilih" hidden>
+</label>
+<fieldset style="margin:14px 0 0"><legend>Ganti latar</legend>
+<label>Warna latar <input id="color" type="color" value="#6e0f24"></label>
+<label style="display:block;margin:8px 0">Atau gambar latar <input id="bg" type="file" accept="image/*" style="position:static;opacity:1;width:100%;height:auto"></label>
+<button id="swap" type="button">Ganti latar</button>
+<button id="undo" type="button" style="margin-top:8px" hidden>Kembalikan foto asli</button>
+<p id="bgstatus" role="status"></p>
+</fieldset>
+</div>
+<div class="block">
+<h2><label for="prompt">Prompt video</label></h2>
+<textarea id="prompt" maxlength="1000" placeholder="Contoh: Ia menoleh pelan, mata berkaca-kaca, hujan di balik jendela, kamera mendekat."></textarea>
+</div>
+<fieldset><legend>Durasi</legend><div class="opts">
+<label><input type="radio" name="duration" value="6" checked><span>6 detik</span></label>
+<label><input type="radio" name="duration" value="10"><span>10 detik</span></label>
+<label><input type="radio" name="duration" value="15"><span>15 detik</span></label>
+</div></fieldset>
+<fieldset><legend>Rasio</legend><div class="opts">
+<label><input type="radio" name="ratio" value="9:16" checked><span>9:16 tegak</span></label>
+<label><input type="radio" name="ratio" value="16:9"><span>16:9 lebar</span></label>
+</div></fieldset>
+<fieldset><legend>Kualitas</legend><div class="opts">
+<label><input type="radio" name="quality" value="480p"><span>480p</span></label>
+<label><input type="radio" name="quality" value="720p" checked><span>720p</span></label>
+<label><input type="radio" name="quality" value="1080p"><span>1080p</span></label>
+</div></fieldset>
+<button id="go" type="button">Generate Video</button>
+<p id="status" role="status" aria-live="polite"></p>
+</section>
+<section>
+<h2>Hasil video</h2>
+<div class="screen" id="screen" data-r="9:16"><p>Video Anda akan tampil di sini.</p></div>
+<a class="dl" id="download" download="drama-hati.mp4" target="_blank" rel="noopener" hidden>Unduh video</a>
+</section>
+</main>
+<script>
+/* SAMBUNGAN: isi dengan alamat server perantara milik Anda, mis. "/api".
+   JANGAN taruh API Key Helipod di file ini. Key hanya disimpan di server.
+   Server perantara menyediakan:
+     POST {API_BASE}/generate  (multipart: image, prompt, duration, ratio, quality) -> {id}
+     GET  {API_BASE}/status/{id} -> {status:"processing"|"done"|"failed", videoUrl, error}
+   Server itulah yang menerjemahkan permintaan ke format API Helipod. */
+const API_BASE = "";
+
+const $ = id => document.getElementById(id);
+const pick = n => document.querySelector(`input[name=${n}]:checked`).value;
+let file = null, url = "";
+const say = t => $("status").textContent = t;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+$("photo").onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  if (!f.type.startsWith("image/")) return say("File itu bukan foto. Pilih gambar lain.");
+  if (f.size > 10 * 1024 * 1024) return say("Foto lebih dari 10 MB. Pilih yang lebih kecil.");
+  file = original = f;
+  $("undo").hidden = true;
+  $("bgstatus").textContent = "";
+  if (url) URL.revokeObjectURL(url);
+  url = URL.createObjectURL(f);
+  $("thumb").src = url;
+  $("thumb").hidden = false;
+  $("hint").hidden = true;
+  say("");
+};
+document.querySelectorAll("input[name=ratio]").forEach(r => r.onchange = () => $("screen").dataset.r = r.value);
+
+/* Ganti latar: diproses di HP, tanpa API Key. Paling cocok untuk foto orang. */
+let original = null, segmenter = null;
+const LIB = "https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/";
+const bgSay = t => $("bgstatus").textContent = t;
+const limit = p => Promise.race([p, wait(30000).then(() => { throw new Error("timeout"); })]);
+function loadImage(blob) {
+  return new Promise((ok, no) => {
+    const i = new Image(), u = URL.createObjectURL(blob);
+    i.onload = () => { URL.revokeObjectURL(u); ok(i); };
+    i.onerror = no;
+    i.src = u;
+  });
+}
+function showPhoto(f) {
+  file = f;
+  if (url) URL.revokeObjectURL(url);
+  url = URL.createObjectURL(f);
+  $("thumb").src = url;
+}
+async function getSegmenter() {
+  if (segmenter) return segmenter;
+  if (!window.SelfieSegmentation) await new Promise((ok, no) => {
+    const s = document.createElement("script");
+    s.src = LIB + "selfie_segmentation.js";
+    s.onload = ok; s.onerror = no;
+    document.head.append(s);
+  });
+  const m = new SelfieSegmentation({locateFile: f => LIB + f});
+  m.setOptions({modelSelection: 0});
+  await m.initialize();
+  return segmenter = m;
+}
+$("swap").onclick = async () => {
+  const source = original;
+  if (!source) return bgSay("Pilih foto terlebih dahulu.");
+  $("swap").disabled = $("go").disabled = true;
+  bgSay("Memisahkan orang dari latar…");
+  try {
+    const person = await loadImage(source);
+    const bg = $("bg").files[0] ? await loadImage($("bg").files[0]) : null;
+    const scale = Math.min(1, 1600 / Math.max(person.width, person.height));
+    const c = document.createElement("canvas");
+    const w = c.width = Math.round(person.width * scale);
+    const h = c.height = Math.round(person.height * scale);
+    const x = c.getContext("2d");
+    const seg = await limit(getSegmenter());
+    let mask;
+    seg.onResults(r => mask = r.segmentationMask);
+    await limit(seg.send({image: person}));
+    x.drawImage(mask, 0, 0, w, h);
+    x.globalCompositeOperation = "source-in";
+    x.drawImage(person, 0, 0, w, h);
+    x.globalCompositeOperation = "destination-over";
+    if (bg) {
+      const s = Math.max(w / bg.width, h / bg.height);
+      x.drawImage(bg, (w - bg.width * s) / 2, (h - bg.height * s) / 2, bg.width * s, bg.height * s);
+    } else {
+      x.fillStyle = $("color").value;
+      x.fillRect(0, 0, w, h);
+    }
+    const out = await new Promise(ok => c.toBlob(ok, "image/jpeg", 0.92));
+    if (source !== original) return;
+    showPhoto(new File([out], "foto-latar.jpg", {type: "image/jpeg"}));
+    $("undo").hidden = false;
+    bgSay("Latar sudah diganti.");
+  } catch (err) {
+    bgSay("Latar belum bisa diganti. Fitur ini perlu dijalankan dari hosting Anda sendiri dengan internet aktif.");
+  } finally {
+    $("swap").disabled = $("go").disabled = false;
+  }
+};
+$("undo").onclick = () => {
+  showPhoto(original);
+  $("undo").hidden = true;
+  bgSay("Foto asli dikembalikan.");
+};
+
+async function request(path, options) {
+  const res = await fetch(API_BASE + path, options);
+  if (!res.ok) throw new Error("Server menjawab " + res.status);
+  return res.json();
+}
+
+$("go").onclick = async () => {
+  const prompt = $("prompt").value.trim();
+  if (!file) return say("Pilih foto terlebih dahulu.");
+  if (!prompt) return say("Tulis prompt video terlebih dahulu.");
+  $("download").hidden = true;
+
+  if (!API_BASE) {
+    const img = new Image();
+    img.src = url; img.alt = "Pratinjau foto";
+    const note = document.createElement("div");
+    note.className = "badge";
+    note.textContent = `Mode demo: ini foto Anda, bukan video. ${pick("duration")} detik, ${pick("ratio")}, ${pick("quality")}.`;
+    $("screen").replaceChildren(img, note);
+    say("Server video belum terhubung.");
+    $("screen").scrollIntoView({block: "center"});
+    return;
+  }
+
+  $("go").disabled = true;
+  try {
+    const body = new FormData();
+    body.append("image", file);
+    body.append("prompt", prompt);
+    ["duration", "ratio", "quality"].forEach(n => body.append(n, pick(n)));
+    say("Mengirim foto…");
+    const {id} = await request("/generate", {method: "POST", body});
+    for (let i = 0; i < 120; i++) {
+      say("Video sedang dibuat…");
+      await wait(5000);
+      const job = await request("/status/" + encodeURIComponent(id));
+      if (job.status === "failed") throw new Error(job.error || "Pembuatan video gagal");
+      if (job.status === "done") {
+        const v = document.createElement("video");
+        v.src = job.videoUrl; v.controls = true; v.playsInline = true;
+        $("screen").replaceChildren(v);
+        $("download").href = job.videoUrl;
+        $("download").hidden = false;
+        say("Video selesai.");
+        return;
+      }
+    }
+    throw new Error("Waktu tunggu habis");
+  } catch (err) {
+    say(err.message + ". Coba lagi.");
+  } finally {
+    $("go").disabled = false;
+  }
+};
+</script>
+</body>
+</html>
