@@ -37,6 +37,7 @@ button:disabled{opacity:.5;cursor:wait}
 .screen p{padding:16px;margin:0}
 .badge{position:absolute;left:8px;right:8px;bottom:8px;background:#000c;color:var(--text);padding:8px;border-radius:8px;font-size:.9rem}
 #status{min-height:1.5em;margin:10px 0 0;color:var(--gold)}
+.preset{width:auto;padding:8px 14px;font-size:.9rem;background:var(--panel);color:var(--text);border:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -53,17 +54,22 @@ button:disabled{opacity:.5;cursor:wait}
 <span id="hint">Ketuk untuk memilih foto dari HP</span>
 <img id="thumb" alt="Foto yang dipilih" hidden>
 </label>
-<fieldset style="margin:14px 0 0"><legend>Ganti latar</legend>
+<details style="margin:14px 0 0"><summary style="color:var(--gold);padding:8px 0">Ganti latar foto (gratis)</summary>
 <label>Warna latar <input id="color" type="color" value="#6e0f24"></label>
 <label style="display:block;margin:8px 0">Atau gambar latar <input id="bg" type="file" accept="image/*" style="position:static;opacity:1;width:100%;height:auto"></label>
 <button id="swap" type="button">Ganti latar</button>
 <button id="undo" type="button" style="margin-top:8px" hidden>Kembalikan foto asli</button>
 <p id="bgstatus" role="status"></p>
-</fieldset>
+</details>
 </div>
 <div class="block">
 <h2><label for="prompt">Prompt video</label></h2>
 <textarea id="prompt" maxlength="1000" placeholder="Contoh: Ia menoleh pelan, mata berkaca-kaca, hujan di balik jendela, kamera mendekat."></textarea>
+<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
+<button type="button" class="preset" data-t="Tersenyum lembut ke kamera, gerakan halus, kamera mendekat perlahan.">Senyum lembut</button>
+<button type="button" class="preset" data-t="Gerakan kecil yang halus, kamera diam, seluruh badan dari kepala sampai kaki tetap terlihat.">Seluruh badan</button>
+<button type="button" class="preset" data-t="Mata berkaca-kaca, menoleh pelan, suasana hujan, sinematik dan emosional.">Drama sedih</button>
+</div>
 </div>
 <fieldset><legend>Durasi</legend><div class="opts">
 <label><input type="radio" name="duration" value="6" checked><span>6 detik</span></label>
@@ -75,10 +81,13 @@ button:disabled{opacity:.5;cursor:wait}
 <label><input type="radio" name="ratio" value="16:9"><span>16:9 lebar</span></label>
 </div></fieldset>
 <fieldset><legend>Kualitas</legend><div class="opts">
-<label><input type="radio" name="quality" value="480p"><span>480p</span></label>
-<label><input type="radio" name="quality" value="720p" checked><span>720p</span></label>
+<label><input type="radio" name="quality" value="480p" checked><span>480p</span></label>
+<label><input type="radio" name="quality" value="720p"><span>720p</span></label>
 <label><input type="radio" name="quality" value="1080p"><span>1080p</span></label>
 </div></fieldset>
+<div class="block"><label for="pass">Kata sandi studio</label>
+<input id="pass" type="password" autocomplete="current-password" style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit"></div>
+<p id="price" style="color:var(--gold);font-weight:600"></p>
 <button id="go" type="button">Generate Video</button>
 <p id="status" role="status" aria-live="polite"></p>
 </section>
@@ -95,7 +104,7 @@ button:disabled{opacity:.5;cursor:wait}
      POST {API_BASE}/generate  (multipart: image, prompt, duration, ratio, quality) -> {id}
      GET  {API_BASE}/status/{id} -> {status:"processing"|"done"|"failed", videoUrl, error}
    Server itulah yang menerjemahkan permintaan ke format API Helipod. */
-const API_BASE = "";
+const API_BASE = "https://drama-hati-sever.erfia4343.workers.dev";
 
 const $ = id => document.getElementById(id);
 const pick = n => document.querySelector(`input[name=${n}]:checked`).value;
@@ -198,10 +207,18 @@ $("undo").onclick = () => {
 };
 
 async function request(path, options) {
-  const res = await fetch(API_BASE + path, options);
-  if (!res.ok) throw new Error("Server menjawab " + res.status);
-  return res.json();
+  const res = await fetch(API_BASE + path, {...options, headers: {"x-pass": $("pass").value}});
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Server menjawab " + res.status);
+  return data;
 }
+
+const PRICES = {"480p": {6: 1709, 10: 2848, 15: 4272}, "720p": {6: 3204, 10: 5340, 15: 8010}, "1080p": {6: 5696, 10: 9494, 15: 14241}};
+const price = () => "Rp " + PRICES[pick("quality")][pick("duration")].toLocaleString("id-ID");
+const showPrice = () => $("price").textContent = "Perkiraan biaya: " + price();
+document.querySelectorAll("input[name=quality],input[name=duration]").forEach(i => i.addEventListener("change", showPrice));
+showPrice();
+document.querySelectorAll(".preset").forEach(b => b.onclick = () => $("prompt").value = b.dataset.t);
 
 $("go").onclick = async () => {
   const prompt = $("prompt").value.trim();
@@ -221,7 +238,10 @@ $("go").onclick = async () => {
     return;
   }
 
+  if (!$("pass").value) return say("Isi kata sandi studio terlebih dahulu.");
+  if (!confirm("Buat video? Saldo terpotong sekitar " + price() + ".")) return;
   $("go").disabled = true;
+  let sent = false;
   try {
     const body = new FormData();
     body.append("image", file);
@@ -229,6 +249,7 @@ $("go").onclick = async () => {
     ["duration", "ratio", "quality"].forEach(n => body.append(n, pick(n)));
     say("Mengirim foto…");
     const {id} = await request("/generate", {method: "POST", body});
+    sent = true;
     for (let i = 0; i < 120; i++) {
       say("Video sedang dibuat…");
       await wait(5000);
@@ -246,7 +267,7 @@ $("go").onclick = async () => {
     }
     throw new Error("Waktu tunggu habis");
   } catch (err) {
-    say(err.message + ". Coba lagi.");
+    say(err.message + (sent ? ". Cek dulu Your videos di Helipod sebelum mencoba lagi." : ". Coba lagi."));
   } finally {
     $("go").disabled = false;
   }
